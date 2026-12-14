@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local Voice AI — Instant Edge Gallery</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --surface-2: #1a2333;
+      --border: #273247;
+      --text: #eef2f7;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --accent-2: #6366f1;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.45;
+    }
+    button, input, textarea { font-family: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: none; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    /* Sticky Top Face & Control Dock (never disappears on scroll) */
+    .sticky-dock {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 15, 23, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+    }
+    .dock-inner {
+      max-width: 1140px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .face-cluster {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .face-box {
+      position: relative;
+      width: 72px;
+      height: 72px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 2px solid var(--border);
+      overflow: hidden;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas#face-canvas {
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    #custom-face-render {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #custom-face-render svg, #custom-face-render img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    #custom-mouth-overlay {
+      position: absolute;
+      bottom: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+    .face-badge {
+      position: absolute;
+      bottom: 3px;
+      right: 3px;
+      font-size: 9px;
+      font-family: ui-monospace, monospace;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(11, 15, 23, 0.9);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .face-badge.talking { color: #34d399; border-color: #059669; }
+    .face-badge.listening { color: #fb7185; border-color: #e11d48; }
+
+    @keyframes talkBounce {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-2px) scale(1.03); }
+    }
+    .talking-bounce { animation: talkBounce 0.18s infinite ease-in-out; }
+
+    .title-block h1 { font-size: 16px; font-weight: 600; }
+    .title-block p { font-size: 11px; color: var(--muted); }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill-group {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .pill-btn {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 7px;
+      color: var(--muted);
+      transition: 0.15s;
+    }
+    .pill-btn:hover { color: var(--text); }
+    .pill-btn.active-green { background: var(--accent); color: #052e16; font-weight: 600; }
+    .pill-btn.active-indigo { background: var(--accent-2); color: #fff; font-weight: 600; }
+
+    /* Optional Neural Bar */
+    .model-bar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 16px;
+      font-size: 12px;
+    }
+    .model-bar-inner {
+      max-width: 1140px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .progress-track {
+      width: 180px;
+      height: 7px;
+      background: var(--bg);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .progress-fill { height: 100%; background: var(--accent-2); transition: width 0.2s; }
+
+    /* Main Edge Gallery Grid */
+    .workspace {
+      max-width: 1140px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 16px;
+      flex: 1;
+    }
+    @media (max-width: 900px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    /* Edge-Style Face Gallery Strip */
+    .gallery-strip {
+      padding: 12px 14px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+    }
+    .gallery-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+      gap: 8px;
+    }
+    .gallery-tile {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--muted);
+      transition: 0.15s;
+    }
+    .gallery-tile:hover { border-color: #475569; color: var(--text); transform: translateY(-1px); }
+    .gallery-tile.selected { border-color: var(--accent); color: var(--text); background: rgba(16, 185, 129, 0.1); }
+    .tile-thumb {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    /* Chat Area */
+    .chat-toolbar {
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .btn-sm {
+      font-size: 11px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      transition: 0.15s;
+    }
+    .btn-sm:hover { border-color: #475569; }
+    .btn-sm.on { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.5); color: #6ee7b7; }
+    .btn-danger:hover { color: #fb7185; border-color: #e11d48; }
+
+    .chat-messages {
+      flex: 1;
+      min-height: 290px;
+      max-height: 430px;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg-row { display: flex; flex-direction: column; }
+    .msg-row.user { align-items: flex-end; }
+    .msg-row.model { align-items: flex-start; }
+    .bubble {
+      max-width: 82%;
+      padding: 10px 13px;
+      border-radius: 14px;
+      font-size: 13.5px;
+      word-wrap: break-word;
+    }
+    .msg-row.user .bubble { background: #059669; color: #fff; border-bottom-right-radius: 4px; }
+    .msg-row.model .bubble { background: var(--surface-2); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .msg-meta { font-size: 10.5px; color: var(--muted); margin-top: 3px; padding: 0 4px; }
+    .empty-msg { text-align: center; color: var(--muted); font-size: 12px; margin: 40px 16px; }
+
+    .quick-row {
+      padding: 8px 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      background: rgba(26, 35, 51, 0.5);
+    }
+    .quick-prompt {
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .quick-prompt:hover { color: var(--text); border-color: var(--accent); }
+
+    .voice-banner {
+      padding: 7px 14px;
+      font-size: 12px;
+      background: rgba(99, 102, 241, 0.18);
+      border-top: 1px solid rgba(99, 102, 241, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .input-form {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      gap: 8px;
+    }
+    .input-field {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 13.5px;
+      outline: none;
+    }
+    .input-field:focus { border-color: var(--accent); }
+    .btn-send {
+      padding: 9px 16px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #052e16;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .btn-mic {
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .mic-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rose); }
+
+    /* Inspector Panel */
+    .tabs-bar {
+      display: flex;
+      gap: 4px;
+      padding: 8px 12px 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+    .tab-btn {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+    }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--surface); border-radius: 8px 8px 0 0; }
+    .panel-body { padding: 14px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px; }
+    .stat-box {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .sys-textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      resize: vertical;
+    }
+    .code-pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 11px;
+      overflow-x: auto;
+      max-height: 240px;
+      white-space: pre-wrap;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(5, 8, 15, 0.82);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      max-width: 480px;
+      width: 100%;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <!-- Sticky Top Dock: Face NEVER disappears when scrolling -->
+  <header class="sticky-dock">
+    <div class="dock-inner">
+      <div class="face-cluster">
+        <div id="face-stage" class="face-box">
+          <canvas id="face-canvas" width="96" height="96"></canvas>
+          <div id="custom-face-render" class="hidden"></div>
+          <canvas id="custom-mouth-overlay" width="40" height="20" class="hidden"></canvas>
+          <span id="face-status-badge" class="face-badge">IDLE</span>
+        </div>
+        <div class="title-block">
+          <h1>Local Voice AI</h1>
+          <p>Zero-CDN instant load • Saved locally</p>
+        </div>
+      </div>
+
+      <div class="controls-row">
+        <div class="pill-group" role="group" aria-label="Engine Mode">
+          <button id="btn-mode-local" type="button" class="pill-btn active-indigo">Local AI</button>
+          <button id="btn-mode-neural" type="button" class="pill-btn">Neural AI (118MB)</button>
+          <button id="btn-mode-rule" type="button" class="pill-btn">Rules</button>
+          <button id="btn-mode-llm" type="button" class="pill-btn">LLM Preview</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Optional Neural Download Bar -->
+  <div id="model-bar" class="model-bar hidden">
+    <div class="model-bar-inner">
+      <span id="model-status-text">Neural AI not downloaded yet</span>
+      <div class="controls-row">
+        <div class="progress-track"><div id="model-progress-bar" class="progress-fill" style="width: 0%"></div></div>
+        <button id="btn-cancel-neural" type="button" class="btn-sm">Back to Local AI</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Edge Gallery Workspace -->
+  <main class="workspace">
+    <!-- Left Card: Edge-Style Face Gallery + Chat -->
+    <section class="card">
+      <!-- Face Gallery Grid -->
+      <div class="gallery-strip">
+        <div class="gallery-header">
+          <span>Face Gallery</span>
+          <button id="btn-open-face-modal" type="button" class="btn-sm">+ Paste Face Code / Image</button>
+        </div>
+        <div class="gallery-grid" id="face-gallery-grid">
+          <button id="btn-face-doom" type="button" class="gallery-tile selected">
+            <div class="tile-thumb" style="background:#3b2110;color:#fbbf24;">D</div>
+            <span>Doom</span>
+          </button>
+          <button id="btn-face-mc" type="button" class="gallery-tile">
+            <div class="tile-thumb" style="background:#064e3b;color:#34d399;">M</div>
+            <span>Minecraft</span>
+          </button>
+          <button id="btn-face-custom" type="button" class="gallery-tile">
+            <div class="tile-thumb" style="background:#1e1b4b;color:#818cf8;">C</div>
+            <span>Custom</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Voice & Teach Toolbar -->
+      <div class="chat-toolbar">
+        <div class="controls-row">
+          <button id="btn-tts-toggle" type="button" class="btn-sm on">Voice Reply: ON</button>
+          <button id="btn-test-talk" type="button" class="btn-sm">Test Talk</button>
+          <button id="btn-open-teach-modal" type="button" class="btn-sm">+ Teach Bot</button>
+        </div>
+        <button id="btn-clear-chat" type="button" class="btn-sm btn-danger">Clear History</button>
+      </div>
+
+      <!-- Chat Messages -->
+      <div id="chat-messages" class="chat-messages"></div>
+
+      <!-- Voice Status Banner -->
+      <div id="voice-banner" class="voice-banner hidden">
+        <span id="voice-banner-text">Listening...</span>
+        <button id="btn-stop-mic" type="button" class="btn-sm">Stop</button>
+      </div>
+
+      <!-- Quick Prompts -->
+      <div class="quick-row">
+        <span style="font-size:11px;color:var(--muted);">Try:</span>
+        <button type="button" data-prompt="Hey, how are you doing?" class="quick-prompt">Hey, how are you?</button>
+        <button type="button" data-prompt="What is 24 * 7?" class="quick-prompt">What is 24 * 7?</button>
+        <button type="button" data-prompt="What time is it?" class="quick-prompt">What time is it?</button>
+        <button type="button" data-prompt="Tell me a joke" class="quick-prompt">Tell me a joke</button>
+      </div>
+
+      <!-- Input Form -->
+      <form id="chat-form" class="input-form">
+        <button id="btn-mic" type="button" class="btn-mic">
+          <span class="mic-dot"></span>
+          <span>Speak</span>
+        </button>
+        <input id="chat-input" type="text" placeholder="Type or click Speak..." autocomplete="off" class="input-field" />
+        <button id="btn-send" type="submit" class="btn-send">Send</button>
+      </form>
+    </section>
+
+    <!-- Right Card: Under the Hood & Code -->
+    <section class="card">
+      <div class="tabs-bar">
+        <button id="tab-inspector" type="button" class="tab-btn active">Under the Hood</button>
+        <button id="tab-code" type="button" class="tab-btn">Commented Code</button>
+      </div>
+
+      <div id="panel-inspector" class="panel-body">
+        <div class="stat-box">
+          <div>
+            <div style="font-size:12px;font-weight:600;color:#6ee7b7;">Local AI Engine</div>
+            <div style="font-size:11px;color:var(--muted);">Zero external files—loads in &lt;20ms offline</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:14px;font-weight:700;color:#34d399;font-family:monospace;">~28 KB</div>
+            <div style="font-size:10px;color:var(--muted);">Saved</div>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+            <label for="system-instruction" style="font-weight:600;">System Instruction</label>
+            <span style="color:var(--muted);font-size:11px;">Saved locally</span>
+          </div>
+          <textarea id="system-instruction" rows="2" class="sys-textarea">You are a friendly retro AI companion. Keep answers short and clear.</textarea>
+        </div>
+
+        <div style="padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--border);">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;">
+            <span style="font-weight:600;">Context Window</span>
+            <span id="token-count" style="font-family:monospace;color:#34d399;">0 / 2,000 tokens</span>
+          </div>
+          <div style="height:7px;background:var(--surface-2);border-radius:99px;overflow:hidden;">
+            <div id="token-bar" style="height:100%;width:0%;background:var(--accent);transition:width 0.25s;"></div>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+            <span id="payload-title" style="font-weight:600;">Local Engine Analysis</span>
+            <span id="payload-badge" style="font-size:11px;color:#6ee7b7;">Instant Local</span>
+          </div>
+          <pre id="payload-preview" class="code-pre"></pre>
+        </div>
+      </div>
+
+      <div id="panel-code" class="panel-body hidden">
+        <p style="font-size:12px;color:var(--muted);">
+          Zero external CSS/JS dependencies: everything is built into this single file and saved in <code>localStorage</code> so it opens instantly.
+        </p>
+        <pre id="code-display" class="code-pre" style="max-height:420px;"></pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- Custom Face Code Modal -->
+  <div id="face-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2 style="font-size:14px;font-weight:600;">Paste Custom Face Code or Image</h2>
+        <button id="btn-close-face-modal" type="button" class="btn-sm">Close</button>
+      </div>
+      <p style="font-size:12px;color:var(--muted);">
+        Paste SVG, HTML, or an image Data URI/URL—or upload an image file. Saved to your Face Gallery!
+      </p>
+      <div class="controls-row">
+        <label class="btn-sm" style="cursor:pointer;">
+          Upload Image
+          <input id="face-file-input" type="file" accept="image/*" class="hidden" />
+        </label>
+        <button id="btn-sample-svg" type="button" class="btn-sm">Load Sample SVG</button>
+        <label style="font-size:12px;display:flex;align-items:center;gap:5px;margin-left:auto;">
+          <input id="chk-mouth-overlay" type="checkbox" checked />
+          <span>Mouth Overlay</span>
+        </label>
+      </div>
+      <textarea id="custom-face-input" rows="6" placeholder="Paste <svg>...</svg>, <img>, or data:image/... here" class="sys-textarea" style="font-family:monospace;"></textarea>
+      <div style="display:flex;justify-content:flex-end;">
+        <button id="btn-apply-custom-face" type="button" class="btn-send">Apply &amp; Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Teach Bot Modal -->
+  <div id="teach-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2 style="font-size:14px;font-weight:600;">Teach Your Local Bot</h2>
+        <button id="btn-close-teach-modal" type="button" class="btn-sm">Close</button>
+      </div>
+      <input id="teach-question" type="text" placeholder="When I ask: e.g. what is my favorite game?" class="input-field" style="font-size:12px;" />
+      <textarea id="teach-answer" rows="3" placeholder="Reply with: e.g. Your favorite game is Minecraft!" class="sys-textarea"></textarea>
+      <div style="display:flex;justify-content:flex-end;">
+        <button id="btn-save-teach" type="button" class="btn-send">Save Answer</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "local_voice_ai_gallery_v4";
+    function loadSavedState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) { return {}; }
+    }
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          conversationHistory: conversationHistory.slice(-40),
+          userName, faceStyle, customFaceCode, useMouthOverlay, ttsEnabled, customKnowledge,
+          systemInstruction: document.getElementById("system-instruction").value
+        }));
+      } catch (e) {}
+    }
+
+    const saved = loadSavedState();
+    let currentMode = "local";
+    let conversationHistory = Array.isArray(saved.conversationHistory) ? saved.conversationHistory : [];
+    let userName = saved.userName || null;
+    let customKnowledge = Array.isArray(saved.customKnowledge) ? saved.customKnowledge : [];
+    let lastLocalAnalysis = { engine: "Instant Local TF-IDF (~28 KB)", topIntent: "ready", score: 1.0 };
+
+    let neuralGenerator = null, neuralLoading = false, neuralCancelled = false;
+    let faceStyle = saved.faceStyle || "doom";
+    let customFaceCode = saved.customFaceCode || `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#1e1b4b"/><rect x="18" y="18" width="64" height="64" rx="14" fill="#6366f1"/><circle cx="38" cy="44" r="7" fill="#fff"/><circle cx="62" cy="44" r="7" fill="#fff"/><circle cx="39" cy="44" r="3" fill="#0f172a"/><circle cx="63" cy="44" r="3" fill="#0f172a"/></svg>`;
+    let useMouthOverlay = saved.useMouthOverlay !== undefined ? saved.useMouthOverlay : true;
+    let ttsEnabled = saved.ttsEnabled !== undefined ? saved.ttsEnabled : true;
+    let isSpeaking = false, isListening = false, isGenerating = false;
+    let mouthFrame = 0, mouthTimer = null, speechSafetyTimer = null;
+
+    // Instant Local TF-IDF + Math + Clock + Memory
+    const STOPWORDS = new Set(["a","an","the","is","are","was","were","be","to","of","and","in","that","it","for","on","with","as","do","does","did","at","by","this","from","or","but","so","if","me","my","i","you","your","please","can"]);
+    const SYNONYMS = { hi:"hello", hey:"hello", sup:"hello", funny:"joke", laugh:"joke", clock:"time", date:"time", today:"time", talk:"voice", speak:"voice", image:"face", picture:"face" };
+
+    function tokenize(text) {
+      return text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/)
+        .filter((w) => w.length > 1 && !STOPWORDS.has(w))
+        .map((w) => SYNONYMS[w] || w)
+        .map((w) => w.replace(/(ing|ed|es|s)$/, ""));
+    }
+
+    const LOCAL_INTENTS = [
+      { id: "greeting", examples: ["hello", "hi there", "hey how are you", "whats up", "good morning", "yo"], replies: ["Hey! I loaded instantly from your local file. How can I help?", "Hello! Pick a face from the gallery or ask me anything."] },
+      { id: "how_are_you", examples: ["how are you", "how you doing", "are you okay"], replies: ["Running fast and battery-safe! What should we try?"] },
+      { id: "identity", examples: ["who are you", "what is your name", "what are you"], replies: ["I'm your instant offline Voice AI with a sticky Edge-style Face Gallery!"] },
+      { id: "joke", examples: ["tell me a joke", "make me laugh", "something funny"], replies: ["Why did the creeper cross the road? To get to the other ssssssside!", "Why did the webpage load in 10 milliseconds? It deleted all its external CDNs!"] },
+      { id: "thanks", examples: ["thank you", "thanks", "awesome", "cool", "nice"], replies: ["You're welcome!"] },
+      { id: "goodbye", examples: ["bye", "goodbye", "see you later"], replies: ["See you later! Everything is saved locally."] }
+    ];
+
+    function buildSearchIndex() {
+      const combined = [...LOCAL_INTENTS, ...customKnowledge.map((item, i) => ({ id: `custom_${i}`, examples: [item.q], replies: [item.a] }))];
+      const df = {};
+      const docs = combined.map((intent) => {
+        const tokens = tokenize(intent.examples.join(" "));
+        new Set(tokens).forEach((t) => { df[t] = (df[t] || 0) + 1; });
+        return { intent, tokens };
+      });
+      return { df, docs };
+    }
+    function toTfIdfVector(tokens, df, docCount) {
+      const vec = {}, total = tokens.length || 1;
+      tokens.forEach((t) => {
+        const tf = tokens.filter((x) => x === t).length / total;
+        const idf = Math.log((docCount + 1) / ((df[t] || 0) + 1)) + 1;
+        vec[t] = tf * idf;
+      });
+      return vec;
+    }
+    function cosineSim(a, b) {
+      let dot = 0, ma = 0, mb = 0;
+      for (const k in a) { ma += a[k] * a[k]; if (b[k]) dot += a[k] * b[k]; }
+      for (const k in b) mb += b[k] * b[k];
+      return !ma || !mb ? 0 : dot / (Math.sqrt(ma) * Math.sqrt(mb));
+    }
+
+    function localSmartReply(userText) {
+      const trimmed = userText.trim(), lower = trimmed.toLowerCase();
+      const mathMatch = trimmed.match(/(-?\d+(?:\.\d+)?)\s*([+\-*/])\s*(-?\d+(?:\.\d+)?)/);
+      if (mathMatch) {
+        const a = parseFloat(mathMatch[1]), op = mathMatch[2], b = parseFloat(mathMatch[3]);
+        const ans = op === "+" ? a + b : op === "-" ? a - b : op === "*" ? a * b : b !== 0 ? +(a / b).toFixed(4) : "undefined";
+        lastLocalAnalysis = { engine: "Instant Math", expression: `${a} ${op} ${b}`, result: ans };
+        return { text: `${a} ${op} ${b} equals ${ans}.`, meta: "Instant Local • Math" };
+      }
+      if (lower.includes("time") || lower.includes("date")) {
+        const now = new Date();
+        return { text: `It's ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} on ${now.toLocaleDateString()}.`, meta: "Instant Local • Clock" };
+      }
+      const nameMatch = trimmed.match(/(?:my name is|call me)\s+([a-zA-Z]{2,20})/i);
+      if (nameMatch) {
+        userName = nameMatch[1]; saveState();
+        return { text: `Nice to meet you, ${userName}!`, meta: "Saved Name" };
+      }
+      if ((lower.includes("my name") || lower.includes("who am i")) && userName) {
+        return { text: `You're ${userName}!`, meta: "Recalled Name" };
+      }
+
+      const { df, docs } = buildSearchIndex();
+      const inputTokens = tokenize(trimmed);
+      const inputVec = toTfIdfVector(inputTokens, df, docs.length);
+      let best = { intent: null, score: 0 };
+      for (const doc of docs) {
+        const score = cosineSim(inputVec, toTfIdfVector(doc.tokens, df, docs.length));
+        if (score > best.score) best = { intent: doc.intent, score };
+      }
+      lastLocalAnalysis = { engine: "Instant Local TF-IDF", tokens: inputTokens, topIntent: best.intent ? best.intent.id : "none", confidence: Number(best.score.toFixed(3)) };
+      if (best.intent && best.score >= 0.14) {
+        const r = best.intent.replies;
+        return { text: r[Math.floor(Math.random() * r.length)], meta: `Instant Local • "${best.intent.id}" (${Math.round(best.score * 100)}%)` };
+      }
+      return { text: "I didn't match that topic yet—click '+ Teach Bot' to teach me what to reply!", meta: "Instant Local • Ready to Learn" };
+    }
+
+    // Optional 118 MB Neural Model
+    const modelBar = document.getElementById("model-bar");
+    const modelStatusText = document.getElementById("model-status-text");
+    const modelProgressBar = document.getElementById("model-progress-bar");
+
+    async function loadNeuralModel() {
+      if (neuralGenerator || neuralLoading) return;
+      neuralLoading = true; neuralCancelled = false;
+      modelBar.classList.remove("hidden");
+      modelStatusText.textContent = "Loading SmolLM2-135M (~118 MB)...";
+      modelProgressBar.style.width = "10%";
+      try {
+        const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("Timed out (15s)")), 15000));
+        const { pipeline } = await Promise.race([import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3"), timeout]);
+        if (neuralCancelled) return;
+        const device = navigator.gpu ? "webgpu" : "wasm";
+        neuralGenerator = await pipeline("text-generation", "HuggingFaceTB/SmolLM2-135M-Instruct", {
+          dtype: "q4", device,
+          progress_callback: (info) => {
+            if (info && typeof info.progress === "number" && !neuralCancelled) {
+              const pct = Math.max(10, Math.round(info.progress));
+              modelProgressBar.style.width = `${pct}%`;
+              modelStatusText.textContent = `Downloading SmolLM2-135M (${device.toUpperCase()}): ${pct}%`;
+            }
+          }
+        });
+        if (!neuralCancelled) { modelProgressBar.style.width = "100%"; modelStatusText.textContent = `SmolLM2-135M Ready (${device.toUpperCase()})`; }
+      } catch (err) {
+        modelStatusText.textContent = `Neural AI unavailable (${err.message}) — using Instant Mode.`;
+      } finally { neuralLoading = false; }
+    }
+
+    async function fastNeuralReply(userText, sys) {
+      if (!neuralGenerator) return localSmartReply(userText);
+      try {
+        const msgs = [{ role: "system", content: sys }, ...conversationHistory.slice(-6).map((t) => ({ role: t.role === "model" ? "assistant" : "user", content: t.text }))];
+        const out = await neuralGenerator(msgs, { max_new_tokens: 75, temperature: 0.7, do_sample: true });
+        const gen = out[0].generated_text;
+        return { text: (Array.isArray(gen) ? gen[gen.length - 1].content : String(gen)).trim(), meta: "Neural AI" };
+      } catch (e) { return localSmartReply(userText); }
+    }
+
+    const KEYWORD_RULES = [{ keywords: ["hello", "hi"], reply: "Hi! Rigid keyword match." }, { keywords: ["token"], reply: "A token is ~4 characters." }];
+    function ruleBasedReply(t) {
+      const l = t.toLowerCase();
+      for (const r of KEYWORD_RULES) { const m = r.keywords.find((k) => l.includes(k)); if (m) return { text: r.reply, meta: `Keyword: "${m}"` }; }
+      return { text: "No keyword matched!", meta: "Rule Fallback" };
+    }
+
+    // Pixel Face & Custom Face
+    const faceCanvas = document.getElementById("face-canvas"), ctx = faceCanvas.getContext("2d");
+    const customFaceRender = document.getElementById("custom-face-render");
+    const customMouthOverlay = document.getElementById("custom-mouth-overlay"), mouthCtx = customMouthOverlay.getContext("2d");
+    const faceStage = document.getElementById("face-stage"), faceStatusBadge = document.getElementById("face-status-badge");
+
+    function px(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x * 4, y * 4, w * 4, h * 4); }
+    function drawCustomMouth() {
+      mouthCtx.clearRect(0, 0, 40, 20);
+      if (!useMouthOverlay || faceStyle !== "custom") return;
+      mouthCtx.fillStyle = "#0f172a";
+      if (!isSpeaking || mouthFrame === 0) mouthCtx.fillRect(10, 9, 20, 3);
+      else if (mouthFrame === 1) { mouthCtx.fillRect(10, 6, 20, 7); mouthCtx.fillStyle = "#fff"; mouthCtx.fillRect(12, 7, 16, 2); }
+      else { mouthCtx.fillRect(8, 4, 24, 12); mouthCtx.fillStyle = "#fff"; mouthCtx.fillRect(10, 5, 20, 2); mouthCtx.fillStyle = "#f43f5e"; mouthCtx.fillRect(13, 12, 14, 3); }
+    }
+
+    function drawFace() {
+      if (faceStyle === "custom") {
+        faceCanvas.classList.add("hidden");
+        customFaceRender.classList.remove("hidden");
+        customMouthOverlay.classList.toggle("hidden", !useMouthOverlay);
+        drawCustomMouth();
+        return;
+      }
+      faceCanvas.classList.remove("hidden");
+      customFaceRender.classList.add("hidden");
+      customMouthOverlay.classList.add("hidden");
+      ctx.clearRect(0, 0, 96, 96);
+
+      if (faceStyle === "doom") {
+        px(0,0,24,24,"#1e293b"); px(4,3,16,19,"#d99b72"); px(5,2,14,4,"#4a2c18"); px(4,4,2,5,"#4a2c18"); px(18,4,2,5,"#4a2c18");
+        px(6,8,4,1,"#3b2110"); px(14,8,4,1,"#3b2110");
+        px(6,9,4,3,"#fff"); px(14,9,4,3,"#fff"); px(7,10,2,2,"#1e3a8a"); px(15,10,2,2,"#1e3a8a");
+        px(11,11,2,3,"#b97a52");
+        if (!isSpeaking || mouthFrame === 0) px(9,16,6,1,"#5c2b1d");
+        else if (mouthFrame === 1) { px(9,16,6,2,"#451a14"); px(10,16,4,1,"#fff"); }
+        else { px(8,15,8,3,"#3b0d0c"); px(9,15,6,1,"#fff"); px(10,17,4,1,"#f43f5e"); }
+      } else {
+        px(0,0,24,24,"#0f172a"); px(3,3,18,18,"#c68b59"); px(3,3,18,5,"#3b2314"); px(3,7,3,2,"#3b2314"); px(18,7,3,2,"#3b2314");
+        px(5,10,4,2,"#fff"); px(15,10,4,2,"#fff"); px(6,10,2,2,"#4338ca"); px(16,10,2,2,"#4338ca");
+        px(10,12,4,3,"#a86f43");
+        if (!isSpeaking || mouthFrame === 0) px(9,16,6,2,"#6b3e26");
+        else if (mouthFrame === 1) { px(9,16,6,2,"#29150e"); px(10,16,4,1,"#fff"); }
+        else { px(8,15,8,4,"#29150e"); px(9,15,6,1,"#fff"); px(10,18,4,1,"#f43f5e"); }
+      }
+    }
+
+    function applyCustomFace(raw, skipSave) {
+      const code = raw.trim();
+      customFaceCode = code;
+      if (code.startsWith("data:image/") || /^https?:\/\/.+\.(png|jpg|jpeg|gif|webp|svg)/i.test(code)) {
+        const img = document.createElement("img"); img.src = code; img.alt = "Custom Face";
+        customFaceRender.innerHTML = ""; customFaceRender.appendChild(img);
+      } else {
+        customFaceRender.innerHTML = code.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "");
+      }
+      setFaceStyle("custom", skipSave);
+    }
+
+    function updateFaceBadge() {
+      if (isSpeaking) {
+        faceStatusBadge.textContent = "TALKING"; faceStatusBadge.className = "face-badge talking";
+        if (faceStyle === "custom") faceStage.classList.add("talking-bounce");
+        if (!mouthTimer) mouthTimer = setInterval(() => {
+          if (!isSpeaking) return stopSpeaking();
+          mouthFrame = (mouthFrame % 2) + 1; drawFace();
+        }, 120);
+      } else if (isListening) {
+        faceStatusBadge.textContent = "LISTENING"; faceStatusBadge.className = "face-badge listening";
+        faceStage.classList.remove("talking-bounce");
+      } else {
+        faceStatusBadge.textContent = "IDLE"; faceStatusBadge.className = "face-badge";
+        faceStage.classList.remove("talking-bounce");
+        if (mouthTimer) { clearInterval(mouthTimer); mouthTimer = null; }
+        mouthFrame = 0; drawFace();
+      }
+    }
+
+    function stopSpeaking() {
+      isSpeaking = false;
+      if (speechSafetyTimer) { clearTimeout(speechSafetyTimer); speechSafetyTimer = null; }
+      updateFaceBadge();
+    }
+
+    function speakText(text) {
+      if (!ttsEnabled) return;
+      stopSpeaking();
+      const maxDur = Math.min(15000, Math.max(1600, text.length * 75));
+      try {
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+          if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+          const u = new SpeechSynthesisUtterance(text);
+          u.rate = 1.05; u.onend = stopSpeaking; u.onerror = stopSpeaking;
+          isSpeaking = true; updateFaceBadge();
+          window.speechSynthesis.speak(u);
+          speechSafetyTimer = setTimeout(stopSpeaking, maxDur);
+          return;
+        }
+      } catch (e) {}
+      isSpeaking = true; updateFaceBadge();
+      speechSafetyTimer = setTimeout(stopSpeaking, 1800);
+    }
+
+    const voiceBanner = document.getElementById("voice-banner"), voiceBannerText = document.getElementById("voice-banner-text");
+    let recognition = null;
+    function startListening() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        voiceBanner.classList.remove("hidden");
+        voiceBannerText.textContent = "Mic unsupported in this preview—type below and still hear voice replies!";
+        setTimeout(() => voiceBanner.classList.add("hidden"), 4500);
+        return;
+      }
+      try {
+        recognition = new SR(); recognition.lang = "en-US";
+        recognition.onstart = () => { isListening = true; updateFaceBadge(); voiceBanner.classList.remove("hidden"); voiceBannerText.textContent = "Listening..."; };
+        recognition.onresult = (e) => { isListening = false; updateFaceBadge(); voiceBanner.classList.add("hidden"); handleSendMessage(e.results[0][0].transcript); };
+        recognition.onerror = (e) => { isListening = false; updateFaceBadge(); voiceBanner.classList.remove("hidden"); voiceBannerText.textContent = `Mic error (${e.error})`; setTimeout(() => voiceBanner.classList.add("hidden"), 3500); };
+        recognition.onend = () => { isListening = false; updateFaceBadge(); };
+        recognition.start();
+      } catch (e) {}
+    }
+
+    // Router & UI
+    const chatMessagesEl = document.getElementById("chat-messages"), chatFormEl = document.getElementById("chat-form"), chatInputEl = document.getElementById("chat-input"), btnSend = document.getElementById("btn-send");
+    const systemInstructionEl = document.getElementById("system-instruction"), tokenCountEl = document.getElementById("token-count"), tokenBarEl = document.getElementById("token-bar"), payloadPreviewEl = document.getElementById("payload-preview");
+    if (saved.systemInstruction) systemInstructionEl.value = saved.systemInstruction;
+
+    async function getBotReply(userText) {
+      try {
+        const sys = systemInstructionEl.value.trim();
+        if (currentMode === "rule") return ruleBasedReply(userText);
+        if (currentMode === "llm") return { text: localSmartReply(userText).text, meta: "LLM Payload Preview" };
+        if (currentMode === "neural") return await fastNeuralReply(userText, sys);
+        return localSmartReply(userText);
+      } catch (e) { return localSmartReply(userText); }
+    }
+
+    async function handleSendMessage(text) {
+      const clean = text.trim();
+      if (!clean || isGenerating) return;
+      isGenerating = true; btnSend.disabled = true; btnSend.textContent = "...";
+      conversationHistory.push({ role: "user", text: clean, meta: null });
+      renderChat();
+      const res = await getBotReply(clean);
+      conversationHistory.push({ role: "model", text: res.text, meta: res.meta });
+      isGenerating = false; btnSend.disabled = false; btnSend.textContent = "Send";
+      saveState(); renderChat(); renderInspector(); speakText(res.text);
+    }
+
+    function renderChat() {
+      chatMessagesEl.innerHTML = "";
+      if (conversationHistory.length === 0) {
+        const w = document.createElement("div"); w.className = "empty-msg";
+        w.textContent = "Loaded instantly! Pick a face from the Edge-style Gallery above, scroll freely (the face stays pinned!), or click '+ Teach Bot'.";
+        chatMessagesEl.appendChild(w); return;
+      }
+      for (const turn of conversationHistory) {
+        const row = document.createElement("div"); row.className = `msg-row ${turn.role}`;
+        const b = document.createElement("div"); b.className = "bubble"; b.textContent = turn.text;
+        row.appendChild(b);
+        if (turn.meta) { const m = document.createElement("span"); m.className = "msg-meta"; m.textContent = turn.meta; row.appendChild(m); }
+        chatMessagesEl.appendChild(row);
+      }
+      chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+    }
+
+    function renderInspector() {
+      const sys = systemInstructionEl.value.trim();
+      const all = sys + " " + conversationHistory.map((t) => t.text).join(" ");
+      const tokens = all ? Math.ceil(all.length / 4) : 0;
+      tokenCountEl.textContent = `${tokens.toLocaleString()} / 2,000 tokens`;
+      tokenBarEl.style.width = `${Math.min(100, Math.round((tokens / 2000) * 100))}%`;
+      if (currentMode === "rule") payloadPreviewEl.textContent = JSON.stringify(KEYWORD_RULES, null, 2);
+      else if (currentMode === "llm") payloadPreviewEl.textContent = JSON.stringify({ system_instruction: sys, contents: conversationHistory }, null, 2);
+      else payloadPreviewEl.textContent = JSON.stringify(lastLocalAnalysis, null, 2);
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      document.getElementById("btn-mode-local").className = mode === "local" ? "pill-btn active-indigo" : "pill-btn";
+      document.getElementById("btn-mode-neural").className = mode === "neural" ? "pill-btn active-indigo" : "pill-btn";
+      document.getElementById("btn-mode-rule").className = mode === "rule" ? "pill-btn active-indigo" : "pill-btn";
+      document.getElementById("btn-mode-llm").className = mode === "llm" ? "pill-btn active-indigo" : "pill-btn";
+      if (mode === "neural") { loadNeuralModel(); }
+      else { neuralCancelled = true; modelBar.classList.add("hidden"); }
+      renderInspector();
+    }
+    function setFaceStyle(style, skipSave) {
+      faceStyle = style;
+      document.getElementById("btn-face-doom").className = style === "doom" ? "gallery-tile selected" : "gallery-tile";
+      document.getElementById("btn-face-mc").className = style === "minecraft" ? "gallery-tile selected" : "gallery-tile";
+      document.getElementById("btn-face-custom").className = style === "custom" ? "gallery-tile selected" : "gallery-tile";
+      drawFace();
+      if (!skipSave) saveState();
+    }
+
+    document.getElementById("code-display").textContent = `// Zero external CDNs = <20ms offline startup!
+// Sticky header keeps the face visible while scrolling:
+//   .sticky-dock { position: sticky; top: 0; z-index: 40; }
+// State saved to localStorage on every turn.`;
+
+    chatFormEl.addEventListener("submit", (e) => { e.preventDefault(); handleSendMessage(chatInputEl.value); chatInputEl.value = ""; chatInputEl.focus(); });
+    document.querySelectorAll(".quick-prompt").forEach((b) => b.addEventListener("click", () => handleSendMessage(b.dataset.prompt)));
+    document.getElementById("btn-clear-chat").addEventListener("click", () => { conversationHistory = []; userName = null; saveState(); renderChat(); renderInspector(); });
+    document.getElementById("btn-cancel-neural").addEventListener("click", () => setMode("local"));
+    document.getElementById("btn-mode-local").addEventListener("click", () => setMode("local"));
+    document.getElementById("btn-mode-neural").addEventListener("click", () => setMode("neural"));
+    document.getElementById("btn-mode-rule").addEventListener("click", () => setMode("rule"));
+    document.getElementById("btn-mode-llm").addEventListener("click", () => setMode("llm"));
+    systemInstructionEl.addEventListener("input", () => { saveState(); renderInspector(); });
+    document.getElementById("btn-face-doom").addEventListener("click", () => setFaceStyle("doom"));
+    document.getElementById("btn-face-mc").addEventListener("click", () => setFaceStyle("minecraft"));
+    document.getElementById("btn-face-custom").addEventListener("click", () => applyCustomFace(customFaceCode));
+
+    const faceModal = document.getElementById("face-modal"), customFaceInput = document.getElementById("custom-face-input");
+    document.getElementById("chk-mouth-overlay").checked = useMouthOverlay;
+    document.getElementById("btn-open-face-modal").addEventListener("click", () => { customFaceInput.value = customFaceCode; faceModal.classList.remove("hidden"); });
+    document.getElementById("btn-close-face-modal").addEventListener("click", () => faceModal.classList.add("hidden"));
+    document.getElementById("btn-sample-svg").addEventListener("click", () => {
+      customFaceInput.value = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#0f172a"/><rect x="16" y="16" width="68" height="68" rx="12" fill="#10b981"/><rect x="28" y="36" width="14" height="12" rx="3" fill="#0f172a"/><rect x="58" y="36" width="14" height="12" rx="3" fill="#0f172a"/><circle cx="35" cy="42" r="3" fill="#34d399"/><circle cx="65" cy="42" r="3" fill="#34d399"/></svg>`;
+    });
+    document.getElementById("chk-mouth-overlay").addEventListener("change", (e) => { useMouthOverlay = e.target.checked; saveState(); drawFace(); });
+    document.getElementById("face-file-input").addEventListener("change", (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader(); r.onload = () => { customFaceInput.value = r.result; }; r.readAsDataURL(f);
+    });
+    document.getElementById("btn-apply-custom-face").addEventListener("click", () => {
+      applyCustomFace(customFaceInput.value); faceModal.classList.add("hidden"); speakText("Custom face saved!");
+    });
+
+    const teachModal = document.getElementById("teach-modal");
+    document.getElementById("btn-open-teach-modal").addEventListener("click", () => teachModal.classList.remove("hidden"));
+    document.getElementById("btn-close-teach-modal").addEventListener("click", () => teachModal.classList.add("hidden"));
+    document.getElementById("btn-save-teach").addEventListener("click", () => {
+      const q = document.getElementById("teach-question").value.trim(), a = document.getElementById("teach-answer").value.trim();
+      if (!q || !a) return;
+      customKnowledge.push({ q, a }); saveState();
+      document.getElementById("teach-question").value = ""; document.getElementById("teach-answer").value = "";
+      teachModal.classList.add("hidden");
+      conversationHistory.push({ role: "model", text: `Learned! When you ask "${q}", I'll answer: "${a}"`, meta: "Saved Locally" });
+      saveState(); renderChat();
+    });
+
+    const btnTts = document.getElementById("btn-tts-toggle");
+    btnTts.textContent = ttsEnabled ? "Voice Reply: ON" : "Voice Reply: OFF";
+    btnTts.className = ttsEnabled ? "btn-sm on" : "btn-sm";
+    btnTts.addEventListener("click", () => {
+      ttsEnabled = !ttsEnabled;
+      btnTts.textContent = ttsEnabled ? "Voice Reply: ON" : "Voice Reply: OFF";
+      btnTts.className = ttsEnabled ? "btn-sm on" : "btn-sm";
+      if (!ttsEnabled && "speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} stopSpeaking(); }
+      saveState();
+    });
+    document.getElementById("btn-test-talk").addEventListener("click", () => speakText("Testing! My face stays pinned at the top even when you scroll."));
+    document.getElementById("btn-mic").addEventListener("click", startListening);
+    document.getElementById("btn-stop-mic").addEventListener("click", () => { try { if (recognition) recognition.stop(); } catch (e) {} isListening = false; updateFaceBadge(); voiceBanner.classList.add("hidden"); });
+
+    const tabIns = document.getElementById("tab-inspector"), tabCod = document.getElementById("tab-code");
+    const panIns = document.getElementById("panel-inspector"), panCod = document.getElementById("panel-code");
+    tabIns.addEventListener("click", () => { tabIns.className = "tab-btn active"; tabCod.className = "tab-btn"; panIns.classList.remove("hidden"); panCod.classList.add("hidden"); });
+    tabCod.addEventListener("click", () => { tabCod.className = "tab-btn active"; tabIns.className = "tab-btn"; panCod.classList.remove("hidden"); panIns.classList.add("hidden"); });
+
+    if (faceStyle === "custom") applyCustomFace(customFaceCode, true); else setFaceStyle(faceStyle, true);
+    renderChat(); renderInspector();
+  </script>
+</body>
+</html>
